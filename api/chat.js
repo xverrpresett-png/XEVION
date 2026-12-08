@@ -13,9 +13,10 @@ export default async function handler(req, res) {
     parts: [{ text: String(m.content).slice(0, 1000) }]
   }));
 
-  const system = "Kamu Veerbot, asisten ramah XVEER STORE. Jawab singkat dalam bahasa Indonesia santai, tanpa markdown. Hanya bahas toko ini. Kalau tidak tahu, arahkan ke admin WhatsApp. Data toko:\n" + context;
+  const system = "Kamu Xevion, asisten ramah XVEER STORE. Jawab singkat dalam bahasa Indonesia santai, tanpa markdown. Hanya bahas toko ini. Kalau tidak tahu, arahkan ke admin WhatsApp. Data toko:\n" + context;
 
   try {
+    if (!process.env.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY kosong");
     const r = await fetch(
       "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent",
       {
@@ -24,15 +25,19 @@ export default async function handler(req, res) {
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
           contents,
-          generationConfig: { maxOutputTokens: 500 }
+          generationConfig: { maxOutputTokens: 1024 }
         })
       }
     );
     const d = await r.json();
-    const parts = d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts;
-    const reply = parts && parts[0] && parts[0].text;
+    if (!r.ok || d.error) console.error("Gemini error:", r.status, JSON.stringify(d.error || d));
+    const cand = d.candidates && d.candidates[0];
+    if (cand && cand.finishReason && cand.finishReason !== "STOP") console.error("finishReason:", cand.finishReason);
+    const parts = (cand && cand.content && cand.content.parts) || [];
+    const reply = parts.filter(p => p.text && !p.thought).map(p => p.text).join("").trim();
     res.status(200).json({ reply: reply || "Maaf, lagi ada gangguan." });
   } catch (e) {
+    console.error("chat error:", e);
     res.status(200).json({ reply: "Maaf, lagi ada gangguan." });
   }
 }
